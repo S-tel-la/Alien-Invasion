@@ -2,12 +2,15 @@
 #故决定使用社区版本pygame(package_name: pygame-ce)，实际用法与pygame一致
 
 import sys  #实现退出游戏功能
+from time import sleep
 
 import pygame   #包含开发游戏功能
 
 from settings import Settings
+from game_stats import GameStats
 from ship import Ship
 from bullet import Bullet
+from alien import Alien
 
 class AlienInvasion:
     """管理游戏资源和行为的类"""
@@ -22,7 +25,7 @@ class AlienInvasion:
         #确保程序运行与屏幕刷新的速度一致
         self.settings = Settings()
 
-        #创建显示窗口，size参数接受元组。self.screen被赋予surface对象
+        #创建显示窗口，size参数接受元组。self.screen被赋予surface对象(包含图像的层)
         #surface是屏幕的一部分，用于显示游戏元素。每个元素都是一个surface
         self.screen = pygame.display.set_mode(
             (self.settings.screen_width,self.settings.screen_height)
@@ -30,22 +33,37 @@ class AlienInvasion:
         #设置窗口名称
         pygame.display.set_caption("Alien Invasion")
 
+        #创建一个用于储存游戏统计信息的实例
+        self.stats = GameStats(self)
+
         #调用Ship()时，必须提供一个参数：一个AlienInvasion实例
         #此处self指向的是当前AlienInvasion实例
         self.ship = Ship(self)
 
         #为子弹创建一个编组，储存并管理所有有效的子弹（子图形）
         self.bullets = pygame.sprite.Group()
+        #为外星人创建一个编组
+        self.aliens = pygame.sprite.Group()
+        #创建外星舰队
+        self._creat_fleet()
+
+        #游戏启动后处于活动状态
+        self.game_active = True
         
     def run_game(self):
         """开始游戏的主循环"""
         while True:
             #要调用当前类的方法，可使用点号，并指定变量名 self 和要调用的方法的名称
             self._check_events()
-            #更新飞船位置
-            self.ship.update()
-            #更新子弹编组
-            self._update_bullets()
+
+            if self.game_active:
+                #更新飞船位置
+                self.ship.update()
+                #更新子弹编组
+                self._update_bullets()
+                #更新外星飞船位置
+                self._update_aliens()
+                
             #更新屏幕图像
             self._update_screen()
             self.clock.tick(60)
@@ -104,6 +122,63 @@ class AlienInvasion:
         #print(len(self.bullets))
         #用于检查子弹是否被删除，但运行时会大大减慢游戏运行速度
 
+        self._check_bullet_alien_collisions()
+
+
+    def _check_bullet_alien_collisions(self):
+        """响应子弹与外星飞船的碰撞"""
+        #检查是否有子弹击中外星人
+        #若击中，删除对应的子弹与外星飞船
+        collisions = pygame.sprite.groupcollide(
+                self.bullets, self.aliens ,True, True)
+
+        if not self.aliens:
+            #删除现有子弹并创建一个新的外星舰队
+            self.bullets.empty()
+            self._creat_fleet()
+
+
+    def _ship_hit(self):
+        """响应飞船与外星飞船碰撞"""
+        if self.stats.ship_left > 0:
+            #将ships_left减1
+            self.stats.ship_left -= 1
+
+            #清空外星飞船与子弹列表
+            self.bullets.empty()
+            self.aliens.empty()
+
+            #创建新的外星舰队与飞船
+            self._creat_fleet()
+            self.ship.center_ship()
+
+            #stop
+            sleep(0.5)
+        else:
+            self.game_active = False
+
+
+    def _check_aliens_bottom(self):
+        """检查是否有外星人到达屏幕下边缘"""
+        for alien in self.aliens.sprites():
+            if alien.rect.bottom >= self.settings.screen_height:
+                self._ship_hit()
+                break
+
+    def _update_aliens(self):
+        """更新外星飞船位置"""
+        self._check_fleet_edges()
+        self.aliens.update()
+
+        #检测外星飞船和玩家飞船之间的碰撞
+        #spritecollideany()接受两个实参：一个子图形和一个编组
+        #它检查编组是否有成员与精灵发生了碰撞，并在找到与精灵发生碰撞的成员后停止遍历编组
+        if pygame.sprite.spritecollideany(self.ship, self.aliens):
+            self._ship_hit()
+
+        #检查是否有外星人到达屏幕下边缘
+        self._check_aliens_bottom()
+
 
     def _fire_bullet(self):
         """创建一颗子弹，并将其加入子弹编组"""
@@ -112,6 +187,48 @@ class AlienInvasion:
             new_bullet = Bullet(self)
             self.bullets.add(new_bullet)
             #add()方法类似于列表中的append()，不过是专为pygame编写的
+
+
+    def _creat_alien(self, x_position, y_position):
+        """创建一个外星飞船并将其放在当前行中"""
+        new_alien = Alien(self)
+        new_alien.x = x_position
+        new_alien.rect.x = x_position
+        new_alien.rect.y = y_position
+        self.aliens.add(new_alien)
+
+
+    def _check_fleet_edges(self):
+        """在有外星人到达边缘时采取相应措施"""
+        for alien in self.aliens.sprites():
+            if alien.check_edges():
+                self._change_fleet_direction()
+                break
+
+
+    def _change_fleet_direction(self):
+        """将外星舰队整体向下移动，并改变水平移动方向"""
+        for alien in self.aliens.sprites():
+            alien.rect.y += self.settings.fleet_drop_speed
+        self.settings.fleet_direction *= -1
+
+
+    def _creat_fleet(self):
+        """创建外星舰队"""
+        #创建原初外星人
+        alien = Alien(self)
+        alien_width, alien_height = alien.rect.size
+        # rect.size 是一个元组，包含外星人的宽度和高度
+
+        current_x, current_y = alien_width, alien_height
+        while current_y < (self.settings.screen_height - 3 * alien_height):
+            while current_x < (self.settings.screen_width - 2 * alien_width):
+                self._creat_alien(current_x, current_y)
+                current_x += 2 * alien_width#越过新建的外星人
+
+            #添加完一行外星人后，重置x值并递增y值
+            current_x = alien_width
+            current_y += 2 * alien_height
 
 
     def _update_screen(self):
@@ -123,6 +240,10 @@ class AlienInvasion:
         #每次循环都重新绘制子弹们
         for bullet in self.bullets.sprites():
             bullet.draw_bullet()
+        #每次循环都重新绘制外星人
+        #draw()将编组中每个元素绘制到属性rect指定的位置上
+        #其接受的参数指定将元素绘制到哪个surface上
+        self.aliens.draw(self.screen)
 
         #让最近绘制的屏幕可见，管理屏幕更新
         pygame.display.flip()
