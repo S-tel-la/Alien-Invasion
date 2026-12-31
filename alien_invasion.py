@@ -8,6 +8,7 @@ import pygame   #包含开发游戏功能
 
 from settings import Settings
 from game_stats import GameStats
+from button import Button
 from ship import Ship
 from bullet import Bullet
 from alien import Alien
@@ -47,8 +48,11 @@ class AlienInvasion:
         #创建外星舰队
         self._creat_fleet()
 
-        #游戏启动后处于活动状态
-        self.game_active = True
+        #游戏启动后处于非活动状态
+        self.game_active = False
+
+        #创建Play按钮
+        self.play_button = Button(self, "Play")
         
     def run_game(self):
         """开始游戏的主循环"""
@@ -86,6 +90,32 @@ class AlienInvasion:
                 self._check_keydown_events(event)
             elif event.type == pygame.KEYUP:
                 self._check_keyup_events(event)
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                mouse_pos = pygame.mouse.get_pos()
+                self._check_play_button(mouse_pos)
+
+
+    def _check_play_button(self, mouse_pos):
+        """玩家单击pay按钮时开始新游戏"""
+        button_clicked = self.play_button.rect.collidepoint(mouse_pos)#点击为T
+        if button_clicked and not self.game_active:
+            #还原游戏设置
+            self.settings.initialize_dynamic_settings()
+            
+            #重置游戏的统计信息
+            self.stats.reset_stats()
+            self.game_active = True
+
+            #清空外星人与子弹列表
+            self.bullets.empty()
+            self.aliens.empty()
+
+            #创建新的外星舰队与玩家飞船
+            self._creat_fleet()
+            self.ship.center_ship()
+
+            #隐藏光标
+            pygame.mouse.set_visible(True)
     
 
     def _check_keydown_events(self, event):
@@ -136,6 +166,7 @@ class AlienInvasion:
             #删除现有子弹并创建一个新的外星舰队
             self.bullets.empty()
             self._creat_fleet()
+            self.settings.increase_speed()
 
 
     def _ship_hit(self):
@@ -244,6 +275,10 @@ class AlienInvasion:
         #draw()将编组中每个元素绘制到属性rect指定的位置上
         #其接受的参数指定将元素绘制到哪个surface上
         self.aliens.draw(self.screen)
+
+        #如果游戏处于未活动状态，绘制play按钮
+        if not self.game_active:
+            self.play_button.draw_button()
 
         #让最近绘制的屏幕可见，管理屏幕更新
         pygame.display.flip()
