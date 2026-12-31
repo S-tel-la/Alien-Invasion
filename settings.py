@@ -10,20 +10,38 @@ class Settings:
         self.bg_color = (230, 230, 230)#浅灰色
 
         #飞船的设置
-        self.ship_speed = 3.5
         self.ship_limit = 3
 
         #子弹设置，可在试运行时自行调整
-        self.bullet_speed = 2.5
         self.bullet_width = 3
         self.bullet_height = 15
         self.bullett_color = (60, 60, 60)
         self.bullets_allowed = 10
 
         #外星人设置
-        self.alien_speed = 1.0
         self.fleet_drop_speed = 10#当外星人到达屏幕边缘时向下的速度
+        
+        #以什么速度加快游戏节奏
+        self.speeedup_scale = 1.1
+
+        self.initialize_dynamic_settings()
+
+
+    def initialize_dynamic_settings(self):
+        """初始化随游戏进程而变化的设置"""
+        self.ship_speed = 3.5
+        self.bullet_speed = 2.5
+        self.alien_speed = 1.0
+
         self.fleet_direction = 1#外星舰队的移动方向，1为右，-1为左
+
+
+    def increase_speed(self):
+        """提高速度设置的值"""
+        self.ship_speed *= self.speeedup_scale
+        self.bullet_speed *= self.speeedup_scale
+        self.alien_speed *= self.speeedup_scale
+
 
 
 
