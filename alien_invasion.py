@@ -8,6 +8,7 @@ import pygame   #包含开发游戏功能
 
 from settings import Settings
 from game_stats import GameStats
+from scoreboard import Scoreboard
 from button import Button
 from ship import Ship
 from bullet import Bullet
@@ -34,8 +35,9 @@ class AlienInvasion:
         #设置窗口名称
         pygame.display.set_caption("Alien Invasion")
 
-        #创建一个用于储存游戏统计信息的实例
+        #创建储存游戏统计信息的实例与记分牌
         self.stats = GameStats(self)
+        self.sb = Scoreboard(self)
 
         #调用Ship()时，必须提供一个参数：一个AlienInvasion实例
         #此处self指向的是当前AlienInvasion实例
@@ -98,13 +100,18 @@ class AlienInvasion:
     def _check_play_button(self, mouse_pos):
         """玩家单击pay按钮时开始新游戏"""
         button_clicked = self.play_button.rect.collidepoint(mouse_pos)#点击为T
+
         if button_clicked and not self.game_active:
             #还原游戏设置
             self.settings.initialize_dynamic_settings()
             
             #重置游戏的统计信息
             self.stats.reset_stats()
+            self.sb.prep_score()
             self.game_active = True
+            self.sb.prep_score()
+            self.sb.prep_level()
+            self.sb.prep_ships()
 
             #清空外星人与子弹列表
             self.bullets.empty()
@@ -162,11 +169,21 @@ class AlienInvasion:
         collisions = pygame.sprite.groupcollide(
                 self.bullets, self.aliens ,True, True)
 
+        if collisions:
+            for aliens in collisions.values():
+                self.stats.score += self.settings.alien_points * len(aliens)
+            self.sb.prep_score()
+            self.sb.check_high_score()
+
         if not self.aliens:
             #删除现有子弹并创建一个新的外星舰队
             self.bullets.empty()
             self._creat_fleet()
             self.settings.increase_speed()
+
+            #提高等级
+            self.stats.level += 1
+            self.sb.prep_level()
 
 
     def _ship_hit(self):
@@ -174,6 +191,7 @@ class AlienInvasion:
         if self.stats.ship_left > 0:
             #将ships_left减1
             self.stats.ship_left -= 1
+            self.sb.prep_ships()
 
             #清空外星飞船与子弹列表
             self.bullets.empty()
@@ -275,6 +293,9 @@ class AlienInvasion:
         #draw()将编组中每个元素绘制到属性rect指定的位置上
         #其接受的参数指定将元素绘制到哪个surface上
         self.aliens.draw(self.screen)
+
+        #显示得分
+        self.sb.show_score()
 
         #如果游戏处于未活动状态，绘制play按钮
         if not self.game_active:
